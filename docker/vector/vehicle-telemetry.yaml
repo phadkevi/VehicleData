@@ -1,0 +1,34 @@
+data_dir: /var/lib/vector
+
+sources:
+  mqtt_vehicle_telemetry:
+    type: mqtt
+    host: mosquitto
+    port: 1883
+    topic: VehicleTelemetry
+    client_id: vehicledata-vector-forwarder
+    keep_alive: 60
+    decoding:
+      codec: bytes
+
+transforms:
+  parse_vehicle_payload:
+    type: remap
+    inputs:
+      - mqtt_vehicle_telemetry
+    source: |
+      . = parse_json!(.message)
+
+sinks:
+  kafka_vehicle_telemetry:
+    type: kafka
+    inputs:
+      - parse_vehicle_payload
+    bootstrap_servers: redpanda:29092
+    topic: VehicleTelemetry
+    encoding:
+      codec: json
+    buffer:
+      type: disk
+      max_size: 268435488
+      when_full: block

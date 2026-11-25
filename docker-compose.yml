@@ -39,7 +39,21 @@ services:
       - minio-data:/data
     restart: unless-stopped
 
+  vector-forwarder:
+    image: timberio/vector:0.62.0-debian
+    profiles:
+      - vector
+    command: ["--config", "/etc/vector/vector.yaml"]
+    depends_on:
+      - mosquitto
+      - redpanda
+    volumes:
+      - ./docker/vector/vehicle-telemetry.yaml:/etc/vector/vector.yaml:ro
+      - vector-data:/var/lib/vector
+    restart: unless-stopped
+
 volumes:
   mosquitto-data:
   redpanda-data:
   minio-data:
+  vector-data:

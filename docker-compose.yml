@@ -26,6 +26,18 @@ services:
       - redpanda-data:/var/lib/redpanda/data
     restart: unless-stopped
 
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vehicledata}
+      POSTGRES_USER: ${POSTGRES_USER:-vehicledata}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vehicledata-local}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
   minio:
     image: quay.io/minio/minio:latest
     command: server /data --console-address ":9001"
@@ -55,5 +67,6 @@ services:
 volumes:
   mosquitto-data:
   redpanda-data:
+  postgres-data:
   minio-data:
   vector-data:

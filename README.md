@@ -2,6 +2,8 @@
 
 VehicleData contains a CSV data notebook and a local MQTT telemetry emulator. Docker Compose can also run Redpanda and MinIO for Kafka-compatible messaging and S3-compatible object storage.
 
+See [architecture.md](architecture.md) for the MQTT-to-Kafka component diagram and the two selectable forwarding routes.
+
 ## Requirements
 
 - Docker Desktop for Mac, running with Docker Compose v2
@@ -20,8 +22,27 @@ docker compose version
 | Mosquitto | MQTT broker | `localhost:1883` |
 | Redpanda | Kafka-compatible broker | `localhost:9092` |
 | Redpanda Admin API | Broker administration | `localhost:9644` |
+| PostgreSQL | Relational database | `localhost:5432` |
 | MinIO S3 API | Object storage | `http://localhost:9000` |
 | MinIO Console | Object storage web UI | `http://localhost:9001` |
+
+Start PostgreSQL independently of the full stack:
+
+```sh
+docker compose up -d postgres
+```
+
+Connect with `psql` inside the container (default local credentials: database/user `vehicledata`, password `vehicledata-local`):
+
+```sh
+docker compose exec postgres psql -U vehicledata -d vehicledata
+```
+
+For a quick non-interactive check:
+
+```sh
+docker compose exec -T postgres psql -U vehicledata -d vehicledata -c "SELECT current_database(), version();"
+```
 
 Start the MQTT broker needed by the emulator:
 

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f5ef">
+  <title>VehicleData | Operations</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="wordmark" href="/" aria-label="VehicleData operations home">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>VEHICLE<span class="wordmark-light">DATA</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="environment"><span class="environment-dot"></span>LOCAL PIPELINE</span>
+        <button class="icon-button" id="refresh-button" type="button" title="Refresh dashboard" aria-label="Refresh dashboard">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"></path><path d="M5.7 9A7 7 0 0 1 18 6.4L20 12M4 12l2 5.6A7 7 0 0 0 18.3 15"></path></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">DATA OPERATIONS <span id="updated-at">WAITING FOR DATABASE</span></p>
+          <h1>Pipeline monitor</h1>
+          <p class="heading-copy">Committed telemetry and imported vehicle records, straight from PostgreSQL.</p>
+        </div>
+        <div class="connection-state" id="connection-state" role="status">
+          <span class="connection-lamp"></span>
+          <span id="connection-label">Connecting</span>
+        </div>
+      </section>
+
+      <section class="metric-grid" aria-label="Pipeline summary">
+        <article class="metric metric-primary">
+          <div class="metric-top"><span>LIVE TELEMETRY</span><span class="metric-mark mark-lime">01</span></div>
+          <strong id="telemetry-count" class="metric-value">--</strong>
+          <div class="metric-foot"><span>rows in vehicle_telemetry</span><span class="approx-tag">EST.</span></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top"><span>LAST EVENT</span><span class="metric-mark">02</span></div>
+          <strong id="last-event-age" class="metric-value metric-value-small">--</strong>
+          <div class="metric-foot"><span id="last-device">Waiting for first event</span><span class="status-pill" id="flow-status">IDLE</span></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top"><span>CSV ARCHIVE</span><span class="metric-mark">03</span></div>
+          <strong id="observation-count" class="metric-value">--</strong>
+          <div class="metric-foot"><span>vehicle_observations rows</span><span id="vehicle-trip-count">--</span></div>
+        </article>
+      </section>
+
+      <section class="panel activity-panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">INGESTION ACTIVITY</p>
+            <h2>Events committed · last 60 minutes</h2>
+          </div>
+          <div class="live-legend"><span class="legend-dot"></span>POSTGRESQL</div>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-axis" aria-hidden="true"><span id="chart-max">0</span><span id="chart-mid">0</span><span>0</span></div>
+          <svg class="activity-chart" id="activity-chart" viewBox="0 0 900 156" preserveAspectRatio="none" role="img" aria-label="Telemetry events per minute over the past hour">
+            <g class="chart-grid"><path d="M0 18H900M0 78H900M0 138H900"></path></g>
+            <path class="chart-area" id="chart-area" d=""></path>
+            <path class="chart-line" id="chart-line" d=""></path>
+          </svg>
+        </div>
+        <div class="chart-labels"><span>60 MIN AGO</span><span>30 MIN AGO</span><span>NOW</span></div>
+      </section>
+
+      <section class="data-grid">
+        <article class="panel telemetry-panel">
+          <div class="section-heading section-heading-table">
+            <div>
+              <p class="eyebrow">LIVE STREAM</p>
+              <h2>Recent telemetry</h2>
+            </div>
+            <span class="count-label" id="recent-count">0 EVENTS</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>RECEIVED</th><th>DEVICE</th><th>RPM</th><th>TEMP</th><th>VIBRATION</th><th>STATUS</th></tr></thead>
+              <tbody id="telemetry-rows"><tr><td class="empty-state" colspan="6">Waiting for telemetry records…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-foot"><span>Kafka topic <code>VehicleTelemetry</code></span><span id="latest-offset">No source offset yet</span></div>
+        </article>
+
+        <article class="panel archive-panel">
+          <div class="section-heading section-heading-table">
+            <div>
+              <p class="eyebrow">IMPORTED DATASET</p>
+              <h2>CSV observations</h2>
+            </div>
+            <span class="archive-chip">5M SOURCE ROWS</span>
+          </div>
+          <form class="filter-form" id="observation-filter">
+            <label>Vehicle ID<input id="vehicle-filter" name="vehicle_id" inputmode="numeric" placeholder="Any vehicle"></label>
+            <label>Trip ID<input id="trip-filter" name="trip_id" inputmode="numeric" placeholder="Any trip"></label>
+            <button type="submit">Apply filters</button>
+            <button class="clear-filter" id="clear-filter" type="button" title="Clear vehicle and trip filters">Clear</button>
+          </form>
+          <div class="table-scroll archive-scroll">
+            <table>
+              <thead><tr><th>ROW</th><th>VEHICLE / TRIP</th><th>TIME MS</th><th>SPEED</th><th>RPM</th><th>ROAD TAGS</th></tr></thead>
+              <tbody id="observation-rows"><tr><td class="empty-state" colspan="6">Loading imported observations…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-foot"><span>Relative sample time, not UTC</span><span id="archive-result-count">30 ROWS MAX</span></div>
+        </article>
+      </section>
+
+      <footer class="page-footer"><span>READ-ONLY MONITOR</span><span>Polling every 5 seconds <span class="footer-dot"></span> <span id="footer-time">--</span></span></footer>
+      <div class="toast" id="error-toast" role="alert" hidden></div>
+    </main>
+  </div>
+</body>
+</html>

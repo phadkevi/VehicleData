@@ -2,7 +2,7 @@
 
 VehicleData contains a CSV data notebook and a local MQTT telemetry emulator. Docker Compose can also run Redpanda and MinIO for Kafka-compatible messaging and S3-compatible object storage.
 
-See [architecture.md](architecture.md) for the MQTT-to-Kafka component diagram and the two selectable forwarding routes.
+See [architecture.md](architecture.md) for the live telemetry pipeline and CSV import path.
 
 ## Requirements
 
@@ -42,6 +42,37 @@ For a quick non-interactive check:
 
 ```sh
 docker compose exec -T postgres psql -U vehicledata -d vehicledata -c "SELECT current_database(), version();"
+```
+
+## Pipeline monitor
+
+Run the local read-only dashboard after PostgreSQL is available:
+
+```sh
+python Code/monitor_dashboard.py
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765). It refreshes every five seconds and shows the database connection, recent committed telemetry, minute-level activity, and the estimated size of the CSV observation table. Use the vehicle and trip filters to inspect imported CSV rows. The dashboard binds to loopback only; PostgreSQL connection settings use the same `POSTGRES_*` environment variables as the other utilities.
+
+## CSV data model and import
+
+`RawData/vehicle_data.csv` contains 5,000,000 records and 35 columns. The loader stores one source record per row in `vehicle_observations`. It assigns the CSV record a one-based `source_row_number` primary key because the file has no explicit row ID and a natural key has not been established. The table keeps vehicle/trip IDs and relative `timestamp_ms` separately; `timestamp_ms` is not interpreted as a Unix timestamp.
+
+Measurements and matched coordinates use nullable numeric columns. `vehicle_id`, `trip_id`, sample time, and raw GPS coordinates are required. The mixed `Speed Limit[km/h]` field is stored as `speed_limit_label` text because it contains both numbers and range labels such as `40-48`. `Intersection` and `Bus Stops` become nullable booleans. Semicolon-delimited `Focus Points` values become a `TEXT[]`; the observed `nan;` sentinel maps to `NULL`.
+
+Start PostgreSQL and load the default CSV path with the streaming `COPY` utility:
+
+```sh
+docker compose up -d postgres
+python Code/load_vehicle_csv_to_postgres.py
+```
+
+The utility creates `vehicle_observations` and an index on `(vehicle_id, trip_id, timestamp_ms)`. It refuses to append into a non-empty table. To reload it, pass `--replace`; truncation and the new load happen in one transaction, so a failed load rolls back the replacement. The CSV path can be supplied as the first argument.
+
+Query a vehicle trip after loading:
+
+```sh
+docker compose exec -T postgres psql -U vehicledata -d vehicledata -c "SELECT timestamp_ms, vehicle_speed_kmh, engine_rpm, latitude_deg, longitude_deg FROM vehicle_observations WHERE vehicle_id = 402 AND trip_id = 738 ORDER BY timestamp_ms LIMIT 25;"
 ```
 
 Start the MQTT broker needed by the emulator:
@@ -105,6 +136,32 @@ Consume Kafka records from another terminal:
 ```sh
 docker compose exec redpanda rpk topic consume VehicleTelemetry
 ```
+
+## Kafka to PostgreSQL ingestion
+
+The host-run consumer in `Code/kafka_to_postgres.py` reads the `VehicleTelemetry` topic and stores events in PostgreSQL. Start Redpanda and PostgreSQL if they are not already running:
+
+```sh
+docker compose up -d redpanda postgres
+```
+
+Start the consumer in its own terminal after starting one MQTT-to-Kafka forwarder:
+
+```sh
+python Code/kafka_to_postgres.py
+```
+
+The consumer creates the `vehicle_telemetry` table at startup. It stores the device ID, event timestamp, RPM, temperature, vibration, status, and original JSON payload. Kafka topic, partition, and offset form the row's unique source key. A database transaction commits before the Kafka offset, so a replay after a crash is safe and duplicate source records are ignored.
+
+Connection settings can be overridden with `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC`, `KAFKA_CONSUMER_GROUP`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. Defaults match the local Compose services. A new consumer group starts from the earliest retained Kafka record; subsequent runs resume from its committed offset.
+
+Inspect stored events with:
+
+```sh
+docker compose exec -T postgres psql -U vehicledata -d vehicledata -c "SELECT device_id, event_time, rpm, temp_c, vibration, status FROM vehicle_telemetry ORDER BY ingested_at DESC LIMIT 10;"
+```
+
+If an event is invalid or PostgreSQL/Kafka processing fails, the consumer logs the failing record and exits without committing that record's offset. Resolve the cause and decide how to handle a poison record before restarting; the same consumer group will encounter it again.
 
 To inspect messages from another terminal while the broker is running:
 
